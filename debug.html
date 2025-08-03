@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Camera Debug</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .status { padding: 10px; margin: 10px 0; border-radius: 5px; }
+        .success { background-color: #d4edda; color: #155724; }
+        .error { background-color: #f8d7da; color: #721c24; }
+        .warning { background-color: #fff3cd; color: #856404; }
+        video { width: 320px; height: 240px; border: 1px solid #ccc; }
+        canvas { border: 1px solid #ccc; }
+    </style>
+</head>
+<body>
+    <h1>Camera and TensorFlow.js Debug</h1>
+    
+    <div id="status"></div>
+    
+    <h2>Camera Test</h2>
+    <video id="video" autoplay playsinline muted></video>
+    
+    <h2>Hand Detection Test</h2>
+    <canvas id="canvas" width="320" height="240"></canvas>
+    
+    <button onclick="testCamera()">Test Camera</button>
+    <button onclick="testTensorFlow()">Test TensorFlow.js</button>
+    <button onclick="testHandDetection()">Test Hand Detection</button>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-core"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-converter"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/hand-pose-detection"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands"></script>
+    
+    <script>
+        function log(message, type = 'info') {
+            const status = document.getElementById('status');
+            const div = document.createElement('div');
+            div.className = `status ${type}`;
+            div.textContent = `${new Date().toLocaleTimeString()}: ${message}`;
+            status.appendChild(div);
+            console.log(message);
+        }
+
+        async function testCamera() {
+            try {
+                log('Testing camera access...', 'warning');
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        width: 320, 
+                        height: 240 
+                    } 
+                });
+                const video = document.getElementById('video');
+                video.srcObject = stream;
+                log('Camera access successful!', 'success');
+            } catch (error) {
+                log(`Camera error: ${error.message}`, 'error');
+            }
+        }
+
+        async function testTensorFlow() {
+            try {
+                log('Testing TensorFlow.js...', 'warning');
+                if (typeof tf === 'undefined') {
+                    throw new Error('TensorFlow.js not loaded');
+                }
+                log('TensorFlow.js loaded successfully!', 'success');
+                
+                if (typeof handPoseDetection === 'undefined') {
+                    throw new Error('Hand pose detection not loaded');
+                }
+                log('Hand pose detection loaded successfully!', 'success');
+            } catch (error) {
+                log(`TensorFlow error: ${error.message}`, 'error');
+            }
+        }
+
+        async function testHandDetection() {
+            try {
+                log('Testing hand detection...', 'warning');
+                
+                // First ensure camera is working
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                const video = document.getElementById('video');
+                video.srcObject = stream;
+                await video.play();
+                
+                // Create detector
+                const detector = await handPoseDetection.createDetector(
+                    handPoseDetection.SupportedModels.MediaPipeHands,
+                    {
+                        runtime: "mediapipe",
+                        modelType: "lite",
+                        maxHands: 1,
+                        flipHorizontal: true,
+                        enableSmoothingLandmarks: true,
+                        solutionPath: "https://cdn.jsdelivr.net/npm/@mediapipe/hands"
+                    }
+                );
+                
+                log('Hand detector created successfully!', 'success');
+                
+                // Test detection
+                const hands = await detector.estimateHands(video);
+                log(`Detected ${hands.length} hands`, 'success');
+                
+            } catch (error) {
+                log(`Hand detection error: ${error.message}`, 'error');
+            }
+        }
+
+        // Auto-run tests on page load
+        window.addEventListener('load', () => {
+            log('Page loaded, running initial tests...', 'warning');
+            setTimeout(() => {
+                testTensorFlow();
+                testCamera();
+            }, 1000);
+        });
+    </script>
+</body>
+</html> 

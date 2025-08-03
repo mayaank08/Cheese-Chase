@@ -610,104 +610,130 @@ function rand(max) {
   `;
   document.body.appendChild(skel);
 
-  
-  const stream = await navigator.mediaDevices.getUserMedia({ video:true });
-  video.srcObject = stream;
-  await video.play();
+  try {
+    console.log("Requesting camera access...");
+    const stream = await navigator.mediaDevices.getUserMedia({ video:true });
+    video.srcObject = stream;
+    await video.play();
+    console.log("Camera access successful!");
 
-  const fit = () => {           // keep canvas size = displayed video
-    skel.width  = video.clientWidth;
-    skel.height = video.clientHeight;
-  };
-  fit();  window.addEventListener("resize", fit);
+    const fit = () => {           // keep canvas size = displayed video
+      skel.width  = video.clientWidth;
+      skel.height = video.clientHeight;
+    };
+    fit();  window.addEventListener("resize", fit);
 
-  const detector = await handPoseDetection.createDetector(
-    handPoseDetection.SupportedModels.MediaPipeHands,
-    {
-      runtime:"mediapipe",
-      modelType:"lite",
-      maxHands:1,
-      flipHorizontal:true,            // mirror to feel natural
-      enableSmoothingLandmarks:true,
-      solutionPath:"https://cdn.jsdelivr.net/npm/@mediapipe/hands"
-    });
-
-  const RAW_W = 640, RAW_H = 480;               // default model frame
-  const X_T = 0.09 * RAW_W,  Y_T = 0.09 * RAW_H;  // 9 % thresholds
-  const HOLD_FRAMES = 8;        // keep last skeleton this many frames
-  const bones = [
-    [0,1],[1,2],[2,3],[3,4],
-    [0,5],[5,6],[6,7],[7,8],
-    [0,9],[9,10],[10,11],[11,12],
-    [0,13],[13,14],[14,15],[15,16],
-    [0,17],[17,18],[18,19],[19,20]
-  ];
-  const fireArrow = k =>
-    window.dispatchEvent(new KeyboardEvent("keydown",{keyCode:k,which:k}));
-
-  let cached = null, miss = 0;
-  let lastPose = "neutral";
-
-  async function frame() {
-    const hands = await detector.estimateHands(video);
-
-    if (hands.length) {          // got a hand this frame
-      cached = {
-        kp:   hands[0].keypoints,
-        hand: hands[0].handedness
-      };
-      miss = 0;
-    } else if (miss < HOLD_FRAMES) {
-      miss++;
-    } else {
-      cached = null;             // lost hand for too long
-    }
-
-    ctx.clearRect(0,0,skel.width,skel.height);
-
-    if (cached) {
-      const { kp, hand } = cached;
-      const sx = skel.width  / RAW_W;
-      const sy = skel.height / RAW_H;
-      const color = hand === "Right" ? "#00e5ff" : "#ff9800";
-
-      ctx.strokeStyle = color;
-      ctx.lineWidth   = 2;
-      bones.forEach(([a,b])=>{
-        ctx.beginPath();
-        ctx.moveTo(kp[a].x*sx, kp[a].y*sy);
-        ctx.lineTo(kp[b].x*sx, kp[b].y*sy);
-        ctx.stroke();
+    console.log("Creating hand detector...");
+    const detector = await handPoseDetection.createDetector(
+      handPoseDetection.SupportedModels.MediaPipeHands,
+      {
+        runtime:"mediapipe",
+        modelType:"lite",
+        maxHands:1,
+        flipHorizontal:true,            // mirror to feel natural
+        enableSmoothingLandmarks:true,
+        solutionPath:"https://cdn.jsdelivr.net/npm/@mediapipe/hands"
       });
-      kp.forEach((pt,i)=>{
-        ctx.beginPath();
-        ctx.arc(pt.x*sx, pt.y*sy, i===8||i===4?8:5, 0, 2*Math.PI);
-        ctx.fillStyle = i===8 ? "#ffeb3b" : i===4 ? "#ff5722" : "#ff4081";
-        ctx.fill();
-      });
+    console.log("Hand detector created successfully!");
 
-      let pose = "neutral";
-      const idxTip = kp[8], idxBase = kp[5], thTip = kp[4], thBase = kp[2];
-      if (idxTip.y < idxBase.y - Y_T) pose = "up";
-      else if (idxTip.y > idxBase.y + Y_T) pose = "down";
-      else if (thTip.x > thBase.x + X_T)   pose = "right";
-      else if (thTip.x < thBase.x - X_T)   pose = "left";
+    const RAW_W = 640, RAW_H = 480;               // default model frame
+    const X_T = 0.09 * RAW_W,  Y_T = 0.09 * RAW_H;  // 9 % thresholds
+    const HOLD_FRAMES = 8;        // keep last skeleton this many frames
+    const bones = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [0,9],[9,10],[10,11],[11,12],
+      [0,13],[13,14],[14,15],[15,16],
+      [0,17],[17,18],[18,19],[19,20]
+    ];
+    const fireArrow = k =>
+      window.dispatchEvent(new KeyboardEvent("keydown",{keyCode:k,which:k}));
 
-      if (pose !== "neutral" && lastPose === "neutral") {
-        if (pose === "up")    fireArrow(38);
-        if (pose === "down")  fireArrow(40);
-        if (pose === "right") fireArrow(37);
-        if (pose === "left")  fireArrow(39);
+    let cached = null, miss = 0;
+    let lastPose = "neutral";
+
+    async function frame() {
+      try {
+        const hands = await detector.estimateHands(video);
+
+        if (hands.length) {          // got a hand this frame
+          cached = {
+            kp:   hands[0].keypoints,
+            hand: hands[0].handedness
+          };
+          miss = 0;
+        } else if (miss < HOLD_FRAMES) {
+          miss++;
+        } else {
+          cached = null;             // lost hand for too long
+        }
+
+        ctx.clearRect(0,0,skel.width,skel.height);
+
+        if (cached) {
+          const { kp, hand } = cached;
+          const sx = skel.width  / RAW_W;
+          const sy = skel.height / RAW_H;
+          const color = hand === "Right" ? "#00e5ff" : "#ff9800";
+
+          ctx.strokeStyle = color;
+          ctx.lineWidth   = 2;
+          bones.forEach(([a,b])=>{
+            ctx.beginPath();
+            ctx.moveTo(kp[a].x*sx, kp[a].y*sy);
+            ctx.lineTo(kp[b].x*sx, kp[b].y*sy);
+            ctx.stroke();
+          });
+          kp.forEach((pt,i)=>{
+            ctx.beginPath();
+            ctx.arc(pt.x*sx, pt.y*sy, i===8||i===4?8:5, 0, 2*Math.PI);
+            ctx.fillStyle = i===8 ? "#ffeb3b" : i===4 ? "#ff5722" : "#ff4081";
+            ctx.fill();
+          });
+
+          let pose = "neutral";
+          const idxTip = kp[8], idxBase = kp[5], thTip = kp[4], thBase = kp[2];
+          if (idxTip.y < idxBase.y - Y_T) pose = "up";
+          else if (idxTip.y > idxBase.y + Y_T) pose = "down";
+          else if (thTip.x > thBase.x + X_T)   pose = "right";
+          else if (thTip.x < thBase.x - X_T)   pose = "left";
+
+          if (pose !== "neutral" && lastPose === "neutral") {
+            console.log("Hand gesture detected:", pose);
+            if (pose === "up")    fireArrow(38);
+            if (pose === "down")  fireArrow(40);
+            if (pose === "right") fireArrow(37);
+            if (pose === "left")  fireArrow(39);
+          }
+          lastPose = pose;
+        } else {
+          lastPose = "neutral";
+        }
+
+        requestAnimationFrame(frame);
+      } catch (error) {
+        console.error("Error in hand detection frame:", error);
+        requestAnimationFrame(frame);
       }
-      lastPose = pose;
-    } else {
-      lastPose = "neutral";
     }
+    frame();
 
-    requestAnimationFrame(frame);
+    window.stopPoseHUD = () =>
+      stream.getTracks().forEach(t => t.stop());
+  } catch (error) {
+    console.error("Error initializing hand detection:", error);
+    // Create a fallback message
+    const errorDiv = document.createElement("div");
+    errorDiv.style.cssText = `
+      position: fixed; bottom: 14px; right: 14px;
+      background: #f8d7da; color: #721c24; padding: 10px;
+      border-radius: 5px; z-index: 10000; max-width: 300px;
+    `;
+    errorDiv.innerHTML = `
+      <strong>Hand Detection Error:</strong><br>
+      ${error.message}<br>
+      <small>You can still play with keyboard arrows</small>
+    `;
+    document.body.appendChild(errorDiv);
   }
-  frame();
-
-  window.stopPoseHUD = () =>
-    stream.getTracks().forEach(t => t.stop());
 })();
